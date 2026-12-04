@@ -66,7 +66,6 @@ StatusCode MasterThreeDAlgorithm::Run()
     {
         PfoList clearCosmicRayPfos, ambiguousPfos;
         PANDORA_RETURN_RESULT_IF(STATUS_CODE_SUCCESS, !=, this->TagCosmicRayPfos(stitchedPfosToX0Map, clearCosmicRayPfos, ambiguousPfos));
-
         PANDORA_RETURN_RESULT_IF(STATUS_CODE_SUCCESS, !=, this->RunCosmicRayHitRemoval(ambiguousPfos));
     }
 
@@ -106,20 +105,26 @@ StatusCode MasterThreeDAlgorithm::TagCosmicRayPfos(const PfoToFloatMap &stitched
     for (RockMuonTaggingTool *const pRockMuonTaggingTool : m_rockMuonTaggingToolVector)
         pRockMuonTaggingTool->FindAmbiguousPfos(ambiguousPfos_wRock, ambiguousPfos, this);
 
-    // filter ambiguousPfos form rocks
+    PfoList allAmbiguousPfos;
+    LArPfoHelper::GetAllConnectedPfos(ambiguousPfos, allAmbiguousPfos);
 
     const PfoList *pRecreatedCRPfos(nullptr);
     PANDORA_RETURN_RESULT_IF(STATUS_CODE_SUCCESS, !=, PandoraApi::GetCurrentPfoList(this->GetPandora(), pRecreatedCRPfos));
 
     for (const Pfo *const pPfo : *pRecreatedCRPfos)
     {
-        const bool isClearRock(ambiguousPfos.end() == std::find(ambiguousPfos.begin(), ambiguousPfos.end(), pPfo));
+        const bool isClearRock(allAmbiguousPfos.end() == std::find(allAmbiguousPfos.begin(), allAmbiguousPfos.end(), pPfo));
+
         PandoraContentApi::ParticleFlowObject::Metadata metadata;
-        metadata.m_propertiesToAdd["IsClearCosmic"] = (isClearRock ? 1.f : 0.f); // TODO maybe decouple labels? isClearRock, good for now
+        metadata.m_propertiesToAdd["IsClearCosmic"] = (isClearRock ? 1.f : 0.f);
         PANDORA_RETURN_RESULT_IF(STATUS_CODE_SUCCESS, !=, PandoraContentApi::ParticleFlowObject::AlterMetadata(*this, pPfo, metadata));
 
-        if (isClearRock)
+        // clear list = clear parents only (daughters are reached via GetAllDownstreamPfos when printing)
+        if (isClearRock && pPfo->GetParentPfoList().empty() &&
+            clearCosmicRayPfos.end() == std::find(clearCosmicRayPfos.begin(), clearCosmicRayPfos.end(), pPfo)) // pfo was tagged already
+        {
             clearCosmicRayPfos.push_back(pPfo);
+        }
     }
 
     if (m_visualizeOverallRecoStatus)
