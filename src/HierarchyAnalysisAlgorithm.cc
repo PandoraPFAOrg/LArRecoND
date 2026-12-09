@@ -150,6 +150,7 @@ void HierarchyAnalysisAlgorithm::SetEventRunMCIdInfo()
         // Sets m_event, m_run, m_subRun, m_unixTime, m_unixTimeUsec, m_startTime, m_endTime & m_triggers
         const int iEntry = m_count + m_eventsToSkip;
         m_eventTree->GetEntry(iEntry);
+        m_eventTree->DropBaskets();
 
         // Check if we should actually be pointing to a higher event number due to skipping some events in Pandora
         if (m_nhits < m_minHitsToSkip)
@@ -695,6 +696,24 @@ StatusCode HierarchyAnalysisAlgorithm::ReadSettings(const TiXmlHandle xmlHandle)
 
     PANDORA_RETURN_RESULT_IF_AND_IF(STATUS_CODE_SUCCESS, STATUS_CODE_NOT_FOUND, !=, XmlHelper::ReadValue(xmlHandle, "MinHitsToSkip", m_minHitsToSkip));
 
+    // ATTN: If we have external parameters, populated from the CLI, then override the XML settings with those values
+    if (this->ExternalParametersPresent())
+    {
+        const ExternalEventFileParameters *const pExternalParameters(dynamic_cast<ExternalEventFileParameters *>(this->GetExternalParameters()));
+
+        if (!pExternalParameters)
+            return STATUS_CODE_FAILURE;
+
+        if (pExternalParameters->m_eventFileName.IsInitialized())
+            m_eventFileName = pExternalParameters->m_eventFileName.Get();
+
+        if (pExternalParameters->m_eventTreeName.IsInitialized())
+            m_eventTreeName = pExternalParameters->m_eventTreeName.Get();
+
+        if (pExternalParameters->m_eventsToSkip.IsInitialized())
+            m_eventsToSkip = pExternalParameters->m_eventsToSkip.Get();
+    }
+
     // Setup the event ROOT file
     if (m_eventFileName.size() > 0)
     {
@@ -704,6 +723,9 @@ StatusCode HierarchyAnalysisAlgorithm::ReadSettings(const TiXmlHandle xmlHandle)
             m_eventTree = dynamic_cast<TTree *>(m_eventFile->Get(m_eventTreeName.c_str()));
             if (m_eventTree)
             {
+                // Disabling the cache saves memory with no runtime cost
+                m_eventTree->SetCacheSize(0);
+
                 // Only enable the event and run number leaves as well as the trigger timing.
                 // Also enable the vertex_id leaf
                 m_eventTree->SetBranchStatus("*", 0);
