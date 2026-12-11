@@ -20,6 +20,8 @@ concurrency:
   cancel-in-progress: true
 
 # Build Pandora and run the reconstruction, via the reusable reconstruct.yml.
+# These only run in PandoraPFAOrg. To enable them in a fork, set the repository
+# variable RUN_CI to "true".
 jobs:
 
   # First things first, if this is a pull request, save the PR number as an
@@ -27,7 +29,7 @@ jobs:
   setup:
     runs-on: ubuntu-latest
     name: Save PR Info
-    if: github.event_name == 'pull_request' && github.repository_owner == 'PandoraPFAOrg'
+    if: github.event_name == 'pull_request' && (github.repository_owner == 'PandoraPFAOrg' || vars.RUN_CI == 'true')
     steps:
 
       - name: Save PR Number
@@ -42,8 +44,9 @@ jobs:
           path: pr-info/
 
   # Everything else (build, run, validate, compare) is shared with the baseline
-  # workflow. On PRs, compare against master and the baseline tag.
+  # workflow. On PRs and manual runs, compare against master and the baseline
+  # tag.
   reconstruct:
     uses: ./.github/workflows/reconstruct.yml
     with:
-      compare-references: ${{ github.event_name == 'pull_request' }}
+      compare-references: ${{ github.event_name != 'push' }}

@@ -29,7 +29,7 @@ jobs:
   # Read the dataset matrix from the shared definition.
   datasets:
     runs-on: ubuntu-24.04
-    if: github.repository_owner == 'PandoraPFAOrg'
+    if: github.repository_owner == 'PandoraPFAOrg' || vars.RUN_CI == 'true'
     outputs:
       matrix: ${{ steps.read.outputs.matrix }}
     steps:
@@ -45,7 +45,7 @@ jobs:
     name: LArRecoND - ${{ matrix.compiler.c }}
 
     # Only run in the PandoraPFAOrg repos.
-    if: github.repository_owner == 'PandoraPFAOrg'
+    if: github.repository_owner == 'PandoraPFAOrg' || vars.RUN_CI == 'true'
 
     # Defines the build matrix, so what combinatorics of compiler etc. to test.
     strategy:
@@ -113,7 +113,7 @@ jobs:
   test:
     needs: [build, datasets]
     runs-on: ubuntu-24.04
-    if: github.repository_owner == 'PandoraPFAOrg'
+    if: github.repository_owner == 'PandoraPFAOrg' || vars.RUN_CI == 'true'
 
     # The datasets to test against live in datasets.json, shared by all callers.
     strategy:
@@ -221,15 +221,40 @@ jobs:
         run: |
           source /pandora/setup.sh
           cd /pandora/data/
-          /pandora/LArRecoND/build/PandoraInterface \
+          /usr/bin/time -v -o /pandora/data/time-interface.txt \
+           /pandora/LArRecoND/build/PandoraInterface \
            -i /pandora/LArRecoND/settings/${{ matrix.xml }} \
            -r ${{ matrix.run_type }} \
            -e /pandora/data/processed_output.root \
            -g /pandora/data/geometry.root \
            -f SPMC \
+           -M \
            -n ${{ matrix.events }} -N
 
-      # When comparing, grab the reference ROOT files for validation: the latest
+      # PandoraOuterface's PID reads its dE/dx templates from CVMFS.
+      - name: Setup CVMFS
+        uses: cvmfs-contrib/github-action-cvmfs@v5
+        with:
+          cvmfs_repositories: larsoft.opensciencegrid.org
+
+      # Run the post-reconstruction (track/shower fits and PID) over the
+      # output of the step above. It can exit successfully without writing
+      # anything, so check the output file too.
+      - name: Run Outerface
+        id: outerface
+        run: |
+          source /pandora/setup.sh
+          cd /pandora/data/
+          /usr/bin/time -v -o /pandora/data/time-outerface.txt \
+           /pandora/LArRecoND/build/PandoraOuterface \
+           -x /pandora/LArRecoND/settings/PandoraSettings_Outerface_Voxelize.xml \
+           -f /pandora/data/LArRecoND.root \
+           -g /pandora/data/geometry.root \
+           -o /pandora/data/Outerface.root
+          test -s /pandora/data/Outerface.root
+
+      # When comparing, grab the reference ROOT files for validation (always from
+      # upstream, so forks don't need their own): the latest
       # successful output from master, and the latest baseline run (a fixed
       # tag, see tag-baseline.yml). Either may be missing (no artifact yet, or
       # the workflow has never run so GitHub can't find it): not fatal, as the
@@ -237,8 +262,9 @@ jobs:
       - name: Download Main Reference File
         if: inputs.compare-references
         continue-on-error: true
-        uses: dawidd6/action-download-artifact@v3
+        uses: dawidd6/action-download-artifact@v28
         with:
+          repo: PandoraPFAOrg/LArRecoND
           workflow: main.yml
           name: reco-validation-${{ matrix.id }}
           path: /pandora/data/reference/main
@@ -248,8 +274,9 @@ jobs:
       - name: Download Tag Reference File
         if: inputs.compare-references
         continue-on-error: true
-        uses: dawidd6/action-download-artifact@v3
+        uses: dawidd6/action-download-artifact@v28
         with:
+          repo: PandoraPFAOrg/LArRecoND
           workflow: tag-baseline.yml
           name: reco-validation-${{ matrix.id }}
           path: /pandora/data/reference/baseline
@@ -295,6 +322,7 @@ jobs:
           dataset-id: ${{ matrix.id }}
           dataset-name: ${{ matrix.name }}
           binary-outcome: ${{ steps.binary.outcome }}
+          outerface-outcome: ${{ steps.outerface.outcome }}
           job-outcome: ${{ job.status }}
           is-pull-request: ${{ inputs.compare-references }}
           references: ${{ steps.references.outputs.list }}

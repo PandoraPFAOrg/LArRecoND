@@ -27,7 +27,7 @@ runs:
         github-token: ${{ inputs.github-token }}
 
     - name: Update PR Comment
-      uses: actions/github-script@v7
+      uses: actions/github-script@v8
       env:
         PR_NUMBER: ${{ inputs.pull-request-number }}
       with:
@@ -53,64 +53,22 @@ runs:
           });
 
           const outcome = (value) => value || 'not run';
-          const fmt = (value) => value === null || value === undefined
-            ? '-'
-            : value.toLocaleString('en-US', { maximumFractionDigits: 3 });
-          // Highlight (not pass/fail) how much a distribution differs from the
-          // reference. The arrow gives the direction of the mean shift, since
-          // a change can be an improvement or a regression.
-          const CHI2_NOTABLE = 1.5;
-          const CHI2_LARGE = 3;
-          const CHI2_HUGE = 10;
-          const compare = (stats, comparison) => {
-            const chi2 = comparison ? comparison.chi2_ndf : null;
-            if (chi2 === null || chi2 === undefined || chi2 < 0) return { cell: '-', flag: '' };
-            const shift = comparison.ref_mean === null || comparison.ref_mean === undefined
-              ? ''
-              : stats.mean > comparison.ref_mean ? ' ↑' : stats.mean < comparison.ref_mean ? ' ↓' : '';
-            const value = fmt(chi2);
-            if (chi2 >= CHI2_HUGE) return { cell: `**${value}${shift}**`, flag: '🔴' };
-            if (chi2 >= CHI2_LARGE) return { cell: `**${value}${shift}**`, flag: '🟠' };
-            if (chi2 >= CHI2_NOTABLE) return { cell: `${value}${shift}`, flag: '🟡' };
-            return { cell: value, flag: '' };
-          };
-          // One χ²/ndf column per reference; the row label carries the flag of
-          // the most significant comparison.
-          const statsRow = (label, stats, refs) => {
-            const compared = refs.map((name) => compare(stats, (stats.comparisons || {})[name]));
-            const order = ['', '🟡', '🟠', '🔴'];
-            const flag = compared.reduce((worst, c) => (order.indexOf(c.flag) > order.indexOf(worst) ? c.flag : worst), '');
-            const cells = compared.map((c) => ` ${c.cell} |`).join('');
-            return `| ${flag ? flag + ' ' : ''}${label} | ${fmt(stats.count)} | ${fmt(stats.min)} | ${fmt(stats.max)} | ${fmt(stats.mean)} ± ${fmt(stats.std)} | ${fmt(stats.median)} |${cells}`;
-          };
+          // The tables themselves are written by validation/ciRecoValidation.py.
+          const sections = results.map(({ name, status, summary }) => [
+            `## ${name}`,
+            '',
+            `Job: ${outcome(status.job_outcome)} · PandoraInterface: ${outcome(status.binary_outcome)} · ` +
+              `PandoraOuterface: ${outcome(status.outerface_outcome)} · ` +
+              `Output validation: ${outcome(status.validation_outcome)} · ROOT file: ${status.root_file ? 'available' : 'missing'}`,
+            '',
+            summary?.markdown || 'No validation results were produced.',
+            '',
+          ].join('\n'));
 
-          const sections = results.map(({ name, status, summary }) => {
-            const lines = [
-              `## ${name}`,
-              '',
-              `Job: ${outcome(status.job_outcome)} · PandoraInterface: ${outcome(status.binary_outcome)} · ` +
-                `Output validation: ${outcome(status.validation_outcome)} · ROOT file: ${status.root_file ? 'available' : 'missing'}`,
-              '',
-            ];
-
-            if (!summary) {
-              return [...lines, 'No validation results were produced.', ''].join('\n');
-            }
-
-            const refs = summary.references || [];
-            return [
-              ...lines,
-              `Events: ${fmt(summary.entries)} · Reconstructed PFOs (\`clusterId\`): ${fmt(summary.pfp_total)}`,
-              '',
-              `| Branch | Count | Min | Max | Mean ± Std | Median |${refs.map((name) => ` χ²/ndf vs ${name} |`).join('')}`,
-              `| --- | ---: | ---: | ---: | ---: | ---: |${refs.map(() => ' ---: |').join('')}`,
-              statsRow('PFOs per event', summary.event_stats, refs),
-              ...summary.branch_stats.map((stats) => statsRow(`\`${stats.branch}\``, stats, refs)),
-              '',
-              `<sub>χ²/ndf compares shape to the reference: 🟡 ≥ ${CHI2_NOTABLE}, 🟠 ≥ ${CHI2_LARGE}, 🔴 ≥ ${CHI2_HUGE}. ` +
-                'Arrows show the direction of the mean shift. A large change is flagged for review and may be an improvement.</sub>',
-            ].join('\n');
-          });
+          const legend = '<sub>🟢 better · 🟡 slightly worse · 🔴 clearly worse (by more than 0.05). ' +
+            'Well-reconstructed: a true particle with at least 50 2D hits, whose best PFO has ' +
+            'completeness and purity above 0.5. Truth matching uses 2D hits. ' +
+            'Run time and RAM vary between CI machines, so only changes over 10% are marked.</sub>';
 
           const commit = context.payload.workflow_run.head_sha;
           const timestamp = new Date().toISOString();
@@ -120,7 +78,7 @@ runs:
             marker,
             '# LArRecoND PR Validation',
             '',
-            ...(sections.length > 0 ? sections : ['No dataset results were uploaded.', '']),
+            ...(sections.length > 0 ? [...sections, legend, ''] : ['No dataset results were uploaded.', '']),
             `[Download plots and ROOT output (workflow artifacts)](${runUrl}#artifacts)`,
             '',
             `Commit: \`${commit}\`  `,

@@ -22,7 +22,7 @@ concurrency:
 jobs:
   resolve:
     runs-on: ubuntu-latest
-    if: github.repository_owner == 'PandoraPFAOrg'
+    if: github.repository_owner == 'PandoraPFAOrg' || vars.RUN_CI == 'true'
     outputs:
       tag: ${{ steps.tag.outputs.tag }}
     steps:

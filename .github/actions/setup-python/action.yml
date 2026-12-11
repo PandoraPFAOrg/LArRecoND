@@ -18,6 +18,8 @@ runs:
       with:
         auto-update-conda: true
         python-version: "3.11"
+        channels: conda-forge
+        conda-remove-defaults: "true"
 
     - name: Cache Conda Environment
       uses: actions/cache@v6
@@ -33,8 +35,6 @@ runs:
         CC: mpicc
         HDF5_MPI: "ON"
       run: |
-        # Enable conda-forge channel
-        conda config --add channels conda-forge
         # Install necessary packages (only if not cached)
         conda install -y c-compiler cxx-compiler mpi4py hdf5=*=*mpi_mpich* h5py=*=*mpi_mpich* pyyaml pip \
           tqdm scipy scikit-image scikit-learn numpy matplotlib pandas awkward uproot
