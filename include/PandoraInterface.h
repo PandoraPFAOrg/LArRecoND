@@ -400,7 +400,7 @@ float GetMCEnergyFraction(const MCParticleEnergyMap &mcEnergyMap, const float vo
  *
  *  @return LArCaloHitParameters object
  */
-lar_content::LArCaloHitParameters MakeDefaultCaloHitParams(float voxelWidth);
+lar_content::LArHitParameters MakeDefaultCaloHitParams(float voxelWidth);
 
 //------------------------------------------------------------------------------------------------------------------------------------------
 
