@@ -27,6 +27,7 @@
 #include "MergeClearTracksThreeDAlgorithm.h"
 #include "PfoThreeDHitAssignmentAlgorithm.h"
 #include "PreProcessingThreeDAlgorithm.h"
+#include "ReleaseMCRelationshipsAlgorithm.h"
 #include "ReplaceHitAndClusterListsAlgorithm.h"
 #include "SimpleClusterCreationThreeDAlgorithm.h"
 #include "SlicingThreeDAlgorithm.h"
@@ -40,6 +41,7 @@
     d("LArSlicingThreeD",                       SlicingThreeDAlgorithm)                                                            \
     d("LArPfoThreeDHitAssignment",              PfoThreeDHitAssignmentAlgorithm)                                                   \
     d("LArReplaceHitAndClusterLists",           ReplaceHitAndClusterListsAlgorithm)                                                \
+    d("LArReleaseMCRelationships",              ReleaseMCRelationshipsAlgorithm)                                                   \
     d("LArPreProcessingThreeD",                 PreProcessingThreeDAlgorithm)                                                      \
     d("LArCutClusterCharacterisationThreeD",    CutClusterCharacterisationThreeDAlgorithm)                                         \
     d("LArCandidateVertexCreationThreeD",       CandidateVertexCreationThreeDAlgorithm)                                            \

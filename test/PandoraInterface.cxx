@@ -39,6 +39,7 @@
 #include "larpandoradlcontent/LArDLContent.h"
 #endif
 
+#include "HierarchyAnalysisAlgorithm.h"
 #include "LArNDContent.h"
 #include "LArNDGeomSimple.h"
 #include "LArRay.h"
@@ -174,6 +175,9 @@ void CreateGeometry(const Parameters &parameters, const Pandora *const pPrimaryP
     std::cout << "Created " << nodePaths.size() << " TPCs" << std::endl;
 
     fileSource->Close();
+
+    // The geometry has been converted into Pandora LArTPCs, so release the ROOT copy
+    delete pSimGeom;
 }
 
 //------------------------------------------------------------------------------------------------------------------------------------------
@@ -311,6 +315,9 @@ void ProcessSPEvents(const Parameters &parameters, const Pandora *const pPrimary
         return;
     }
 
+    // Disabling the cache saves memory with no runtime cost
+    ndsptree->SetCacheSize(0);
+
     std::unique_ptr<LArSP> larsp =
         parameters.m_dataFormat == Parameters::LArNDFormat::SPMC ? std::make_unique<LArSPMC>(ndsptree) : std::make_unique<LArSP>(ndsptree);
 
@@ -338,6 +345,8 @@ void ProcessSPEvents(const Parameters &parameters, const Pandora *const pPrimary
             std::cout << std::endl << "   PROCESSING EVENT: " << iEvt << std::endl << std::endl;
 
         ndsptree->GetEntry(iEvt);
+        // Free the buffers ROOT holds for this entry to save memory
+        ndsptree->DropBaskets();
 
         // Stop processing the event if we have too many space points: reco takes too long
         const int nSP = larsp->m_x->size();
@@ -2200,6 +2209,17 @@ void ProcessExternalParameters(const Parameters &parameters, const Pandora *cons
     {
         PANDORA_THROW_RESULT_IF(STATUS_CODE_SUCCESS, !=, PandoraApi::SetExternalParameters(*pPandora, "LArMasterThreeD", pEventSteeringParameters));
     }
+
+    // Pass over the CLI args to "LArHierarchyAnalysis" algorithm such that it can find the input files and more
+    auto *const pHierarchyParameters = new lar_content::HierarchyAnalysisAlgorithm::ExternalEventFileParameters;
+    pHierarchyParameters->m_eventFileName = parameters.m_inputFileName;
+    pHierarchyParameters->m_eventsToSkip = parameters.m_nEventsToSkip;
+
+    // For the space point formats the input tree is the events tree; other formats use a different input tree, so leave the xml value
+    if (parameters.m_dataFormat == Parameters::LArNDFormat::SP || parameters.m_dataFormat == Parameters::LArNDFormat::SPMC)
+        pHierarchyParameters->m_eventTreeName = parameters.m_inputTreeName;
+
+    PANDORA_THROW_RESULT_IF(STATUS_CODE_SUCCESS, !=, PandoraApi::SetExternalParameters(*pPandora, "LArHierarchyAnalysis", pHierarchyParameters));
 
 #ifdef LIBTORCH_DL
     auto *const pEventSettingsParametersCopy = new lar_content::MasterAlgorithm::ExternalSteeringParameters(*pEventSteeringParameters);
